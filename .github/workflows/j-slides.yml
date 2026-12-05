@@ -1,0 +1,98 @@
+name: Export related slides for J
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '31 19 * * 0'
+  push:
+    branches: [main, slides/export]
+    paths: ['catalog.js', 'lessons/**', 'grading-data/**', 'scripts/nekopon/**', '.github/workflows/j-slides.yml']
+permissions:
+  contents: read
+concurrency:
+  group: j-slides-export
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore previous verified records
+        run: |
+          if git ls-remote --exit-code --heads origin j-slides-export; then
+            git fetch --depth 1 origin j-slides-export
+            git restore --source=FETCH_HEAD --worktree -- export/lessons
+          fi
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-boto3 python3-pil tesseract-ocr-jpn
+      - name: Read originals and publish small previews
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.REEL_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.REEL_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.REEL_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.REEL_R2_BUCKET }}
+          OMP_THREAD_LIMIT: '1'
+        run: |
+          test -n "$R2_BUCKET" || { echo 'Nekopon image store credentials are unavailable'; exit 1; }
+          /usr/bin/python3 scripts/nekopon/catalog.py . export --shard ${{ matrix.shard }} --shards 8
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          source=pathlib.Path('catalog.js').read_text().strip()
+          ids=sorted(x['id'] for x in json.loads(source.removeprefix('window.QUIZ_CATALOG = ').removesuffix(';')))
+          pathlib.Path('shard').mkdir()
+          for key in ids[${{ matrix.shard }}::8]:
+              shutil.copyfile('export/lessons/'+key+'.json','shard/'+key+'.json')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lessons-${{ matrix.shard }}
+          path: shard/
+          retention-days: 2
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lessons-*
+          path: assembled
+          merge-multiple: true
+      - run: |
+          python3 - <<'PY'
+          import json,pathlib
+          s=pathlib.Path('catalog.js').read_text().strip()
+          rows=[]
+          original_bytes=preview_bytes=0
+          for lesson in json.loads(s.removeprefix('window.QUIZ_CATALOG = ').removesuffix(';')):
+              key=lesson['id']; data=json.load(open('assembled/'+key+'.json')); cards=data['cards']
+              assert len(cards)==lesson['count']
+              for c in cards:
+                  assert c['checked'] and c['thumb']
+                  original_bytes+=c['original_bytes']; preview_bytes+=c['preview_bytes']
+                  rows.append([key+':'+c['id'],data['subject'],data['field'],c['question'],c['answer'],c['text'],c['solution'],c['thumb'],c['hold']])
+          print(f'{len(rows)} pairs, {original_bytes} source bytes, {preview_bytes} thumbnail bytes')
+          assert rows
+          pathlib.Path('catalog.json').write_text(json.dumps(rows,ensure_ascii=False,separators=(',',':'))+'\n')
+          PY
+          mkdir -p /tmp/j-export/lessons
+          mv assembled/*.json /tmp/j-export/lessons/
+          mv catalog.json /tmp/j-export/
+          echo "$GITHUB_SHA" > /tmp/j-export/revision
+          if git ls-remote --exit-code --heads origin j-slides-export; then
+            git fetch --depth 1 origin j-slides-export
+            git switch -c j-slides-export FETCH_HEAD
+          else
+            git switch --orphan j-slides-export
+          fi
+          rm -rf export
+          mv /tmp/j-export export
+          git add -A export
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --cached --quiet; then git commit -m 'Publish verified question-level catalog for J'; git push origin HEAD:j-slides-export; fi

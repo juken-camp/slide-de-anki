@@ -5,7 +5,7 @@ on:
     - cron: '31 19 * * 0'
   push:
     branches: [main, slides/export]
-    paths: ['catalog.js', 'lessons/**', 'grading-data/**', 'scripts/nekopon/catalog.py', '.github/workflows/j-slides.yml']
+    paths: ['catalog.js', 'lessons/**', 'grading-data/**', 'scripts/nekopon/**', '.github/workflows/j-slides.yml']
 permissions:
   contents: read
 concurrency:
@@ -68,12 +68,15 @@ jobs:
           import json,pathlib
           s=pathlib.Path('catalog.js').read_text().strip()
           rows=[]
+          original_bytes=preview_bytes=0
           for lesson in json.loads(s.removeprefix('window.QUIZ_CATALOG = ').removesuffix(';')):
               key=lesson['id']; data=json.load(open('assembled/'+key+'.json')); cards=data['cards']
               assert len(cards)==lesson['count']
               for c in cards:
                   assert c['checked'] and c['thumb']
+                  original_bytes+=c['original_bytes']; preview_bytes+=c['preview_bytes']
                   rows.append([key+':'+c['id'],data['subject'],data['field'],c['question'],c['answer'],c['text'],c['solution'],c['thumb'],c['hold']])
+          print(f'{len(rows)} pairs, {original_bytes} source bytes, {preview_bytes} thumbnail bytes')
           assert rows
           pathlib.Path('catalog.json').write_text(json.dumps(rows,ensure_ascii=False,separators=(',',':'))+'\n')
           PY

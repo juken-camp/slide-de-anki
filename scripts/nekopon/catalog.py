@@ -73,13 +73,16 @@ def build_lesson(source, output, lesson, offline):
     previous = {r['id']: r for r in read(target).get('cards', [])}
     grading = read(source / 'grading-data' / (key + '.json'))
     reviewed = {str(c['id']): c for c in grading.get('cards', [])}
+    correction = read(Path(__file__).with_name('verified-correction.json'))
+    if correction.get('lesson_id') == key:
+        reviewed.update({str(c['id']): c for c in correction['cards']})
     seen = set()
     rows = []
     for card in lesson['cards']:
         ident = str(card['id'])
         q, a = card['question'], card['answer']
         qm, am = PATH.fullmatch(q), PATH.fullmatch(a)
-        if ident in seen or not qm or not am or qm[1] != 'question' or am[1] != 'answer' or q.split('/')[0:-1] != a.split('/')[0:-1]:
+        if ident in seen or not qm or not am or qm[1] != 'question' or am[1] != 'answer' or qm[2] != am[2] or q.split('/')[0:-1] != a.split('/')[0:-1]:
             raise ValueError(f'Invalid pair: {key}:{ident}')
         seen.add(ident)
         g = reviewed.get(ident, {})
@@ -90,10 +93,13 @@ def build_lesson(source, output, lesson, offline):
         stamp = hashlib.sha256(json.dumps([3, qinfo['ETag'], ainfo['ETag'], card, qt, at], sort_keys=True).encode()).hexdigest()
         old = previous.get(ident, {})
         if old.get('stamp') == stamp and old.get('checked') and old.get('thumb'):
+            old['original_bytes'] = qinfo['ContentLength']
+            if 'preview_bytes' not in old:
+                old['preview_bytes'] = s3.head_object(Bucket=BUCKET, Key='j-slides-v1/'+old['thumb'])['ContentLength']
             rows.append(old)
             continue
         row = dict(id=ident, question=q, answer=a, text=qt, solution=at, stamp=stamp,
-                   hold=bool(card.get('requires_review') or card.get('source_answer_visible') is False))
+                   hold=bool(card.get('requires_review') or card.get('source_answer_visible') is False) and not (same and g.get('verified_corrected_answer') is True and 'answer' in card.get('correctedFaces', [])))
         if not offline:
             qbytes = image_bytes(q,qinfo['ETag'])
             with Image.open(io.BytesIO(qbytes)) as image:
@@ -112,7 +118,7 @@ def build_lesson(source, output, lesson, offline):
             name = hashlib.sha256(content).hexdigest()[:32] + '.webp'
             s3.put_object(Bucket=BUCKET, Key='j-slides-v1/'+name, Body=content, ContentType='image/webp',
                           CacheControl='public,max-age=31536000,immutable')
-            row.update(thumb=name, checked=True)
+            row.update(thumb=name, checked=True, original_bytes=len(qbytes), preview_bytes=len(content))
         rows.append(row)
     write(target, dict(subject=lesson['subject'], field=lesson['field'], cards=rows))
 

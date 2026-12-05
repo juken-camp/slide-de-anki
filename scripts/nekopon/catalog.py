@@ -73,9 +73,9 @@ def build_lesson(source, output, lesson, offline):
     previous = {r['id']: r for r in read(target).get('cards', [])}
     grading = read(source / 'grading-data' / (key + '.json'))
     reviewed = {str(c['id']): c for c in grading.get('cards', [])}
-    correction = read(Path(__file__).with_name('verified-correction.json'))
-    if correction.get('lesson_id') == key:
-        reviewed.update({str(c['id']): c for c in correction['cards']})
+    for correction in read(Path(__file__).with_name('verified-correction.json')):
+        if correction.get('lesson_id') == key:
+            reviewed.update({str(c['id']): c for c in correction['cards']})
     seen = set()
     rows = []
     for card in lesson['cards']:

@@ -3586,41 +3586,6 @@ window.QUIZ_CATALOG = [
     "data": "lessons/social-geography-old-provinces-46.json"
   },
   {
-    "id": "social-history-year-mnemonics-84-20261026",
-    "subject": "social",
-    "field": "history",
-    "title": "歴史年号の語呂合わせ｜日本史・世界史",
-    "grade": "中学歴史",
-    "description": "年号語呂合わせスライドと出来事で覚える、日本史・世界史84問。",
-    "cover": "images_2026102684/social-history-year-mnemonics-84-20261026/question_001.png",
-    "chapters": [
-      {
-        "id": "ancient",
-        "title": "古代（57〜894年）"
-      },
-      {
-        "id": "medieval",
-        "title": "平安・鎌倉・室町（1016〜1467年）"
-      },
-      {
-        "id": "earlymodern",
-        "title": "戦国・江戸・幕末（1492〜1867年）"
-      },
-      {
-        "id": "modern",
-        "title": "明治・大正（1868〜1925年）"
-      },
-      {
-        "id": "contemporary",
-        "title": "昭和・平成（1929〜2011年）"
-      }
-    ],
-    "source": "",
-    "series": "themes",
-    "count": 84,
-    "data": "lessons/social-history-year-mnemonics-84-20261026.json"
-  },
-  {
     "id": "social-history-summary-japan-part1-50-20261025",
     "subject": "social",
     "field": "history",

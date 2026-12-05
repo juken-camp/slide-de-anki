@@ -21,6 +21,20 @@
         "answer": "images_08/element-symbols-mnemonic/answer_004.png",
         "question_text": "酸素の元素記号",
         "answer_text": "O"
+      },
+      {
+        "id": "013",
+        "question": "images_08/element-symbols-mnemonic/question_013.png",
+        "answer": "images_08/element-symbols-mnemonic/answer_013.png",
+        "question_text": "銅の元素記号",
+        "answer_text": "Cu"
+      },
+      {
+        "id": "016",
+        "question": "images_08/element-symbols-mnemonic/question_016.png",
+        "answer": "images_08/element-symbols-mnemonic/answer_016.png",
+        "question_text": "金の元素記号",
+        "answer_text": "Au"
       }
     ]
   }

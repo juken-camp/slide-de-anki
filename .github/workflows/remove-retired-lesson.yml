@@ -1,0 +1,79 @@
+name: Remove retired Nekopon lesson
+on:
+  push:
+    branches: [fix/remove-unused-year-mnemonics]
+    paths: ['.github/workflows/remove-retired-lesson.yml']
+permissions:
+  contents: write
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Prepare atomic cleanup on separate branch
+        run: |
+          git switch -c fix/remove-unused-year-mnemonics-data HEAD^
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          key='social-history-year-mnemonics-84-20261026'
+          p=Path('catalog.js')
+          s=p.read_text()
+          prefix='window.QUIZ_CATALOG = '
+          entries=json.loads(s.strip().removeprefix(prefix).removesuffix(';'))
+          hidden=[x for x in entries if x['id']==key]
+          assert len(hidden)==1 and hidden[0]['count']==84
+          entries=[x for x in entries if x['id']!=key]
+          assert len(entries)==134 and sum(x['count'] for x in entries)==6472
+          p.write_text(prefix+json.dumps(entries,ensure_ascii=False,indent=2)+';\n')
+          for folder in ['lessons','grading-data']:
+              p=Path(folder)/(key+'.json')
+              assert len(json.loads(p.read_text())['cards'])==84
+              p.unlink()
+          p=Path('exam-past-data.json')
+          x=json.loads(p.read_text())
+          keys=[k for k in x['slides'] if k.startswith(key+'::')]
+          assert len(keys)==84
+          for k in keys: del x['slides'][k]
+          assert len(x['slides'])==6472 and key not in json.dumps(x)
+          p.write_text(json.dumps(x,ensure_ascii=False,separators=(',',':'))+'\n')
+          p=Path('nekopon-data/assessment-06ce35ab7c44.json')
+          x=json.loads(p.read_text())
+          removed=x['lessons'].pop(key)['cards']
+          assert len(removed)==84 and sum(bool(c.get('eligible')) for c in removed)==84
+          x['revision']='qa134-20261205-retired-lesson-removed'
+          cards=[c for v in x['lessons'].values() for c in v['cards']]
+          assert len(x['lessons'])==134 and len(cards)==6472
+          assert sum(bool(c.get('eligible')) for c in cards)==6460
+          assert sum(bool(c.get('editorial')) for c in cards)==86
+          assert key not in json.dumps(x)
+          p.write_text(json.dumps(x,ensure_ascii=False,separators=(',',':'))+'\n')
+          p=Path('index.html')
+          s=p.read_text()
+          replacements={
+              "function isListedLesson(m) { return m.id !== '"+key+"'; }":"function isListedLesson(m) { return true; }",
+              'qa20261026-8950b1a4e7ac':'qa20261205-retired-lesson-removed',
+              'qa135-20261026-c3823c6d513f':'qa134-20261205-retired-lesson-removed',
+              '20261028-r8-1':'20261205-retired-lesson-removed',
+              'max="6556"':'max="6472"',
+              'n<=6556':'n<=6472',
+              'length!==135':'length!==134',
+              'cards.length!==6556':'cards.length!==6472',
+              'length!==6544':'length!==6460',
+          }
+          for old,new in replacements.items():
+              assert old in s,old
+              s=s.replace(old,new)
+          assert key not in s
+          p.write_text(s)
+          print('Validated 134 lessons, 6472 questions, 6460 eligible, 86 editorial.')
+          PY
+          git diff --stat
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add catalog.js index.html exam-past-data.json nekopon-data lessons grading-data
+          git commit -m 'Permanently remove retired 84-card history mnemonic lesson'
+          git push origin HEAD:fix/remove-unused-year-mnemonics-data
